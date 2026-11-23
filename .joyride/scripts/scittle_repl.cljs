@@ -1,39 +1,42 @@
 (ns scittle-repl
-  "Start a Scittle REPL for experimenting with Scittle code.
+  "Start the Scittle Dev REPL, for experimenting with Scittle code.
 
-   This script:
-   1. Starts the browser-nrepl relay server (via VS Code task)
-   2. Opens a Calva Flare webview with Scittle + nREPL client
-   3. Prompts to connect Calva to the nREPL port
+   Calva's 'Scittle Dev REPL' connect sequence runs the WebSocket relay
+   inside Calva and waits for a browser to connect. The browser is a Flare
+   webview with Scittle and its nREPL client. The client connects once, when
+   the page loads, so the flare opens after Calva's relay listens.
 
-   Usage: Run this script, then use Calva Connect with 'Scittle Dev REPL' sequence."
+   Usage: run this script. The workspace activation script runs it too."
   (:require [joyride.core :as joyride]
             [joyride.flare :as flare]
             [promesa.core :as p]
+            [repl-connect]
             ["vscode" :as vscode]))
 
-;; High port numbers to avoid conflicts with other services
-(def nrepl-port 31337)
+;; Must match webSocketPort of the 'Scittle Dev REPL' connect sequence
 (def websocket-port 31338)
+(def connect-sequence "Scittle Dev REPL")
+(def session-key "scittle-dev-repl")
 (def flare-key :sidebar-1)
 
-(defn find-task-by-label [label tasks]
-  (first (filter #(= label (.-name %)) tasks)))
-
-(defn relay-running?+
-  "Check if browser-nrepl relay is already listening on the nREPL port."
-  []
-  (p/create
+(defn- port-listening?+ [port]
+  (js/Promise.
    (fn [resolve _reject]
      (let [net (js/require "net")
-           client (.connect net nrepl-port "127.0.0.1")]
-       (.on client "connect"
-            (fn []
-              (.end client)
-              (resolve true)))
-       (.on client "error"
-            (fn [_err]
-              (resolve false)))))))
+           socket (.connect net port "127.0.0.1")]
+       (.on socket "connect" (fn []
+                               (.end socket)
+                               (resolve true)))
+       (.on socket "error" (fn [_]
+                             (resolve false)))))))
+
+(defn- ^:async wait-for-port!+ [port timeout-ms]
+  (loop [waited 0]
+    (cond
+      (await (port-listening?+ port)) true
+      (>= waited timeout-ms) false
+      :else (do (await (p/delay 200))
+                (recur (+ waited 200))))))
 
 (def ^:private flare-css
   "body {
@@ -66,12 +69,12 @@
   [:body
    [:h1 "Scittle Dev REPL"]
    [:div.status
-    [:p "WebSocket port: " [:span.port (str websocket-port)]]
-    [:p "nREPL port: " [:span.port (str nrepl-port)]]]
-   [:p "This webview hosts a Scittle runtime connected to the browser-nrepl relay."]
+    [:p "WebSocket port: " [:span.port (str websocket-port)]]]
+   [:p "This webview hosts a Scittle runtime connected to Calva's "
+    [:code connect-sequence] " relay."]
    [:p "To evaluate Scittle code:"]
    [:ol
-    [:li "Connect Calva using " [:code "Scittle Dev REPL"] " sequence"]
+    [:li "Use the " [:code session-key] " REPL session"]
     [:li "Evaluate ClojureScript code from any file"]
     [:li "Results execute in this Scittle environment"]]
    [:hr]
@@ -95,13 +98,34 @@
     :key flare-key
     :title "Scittle Dev REPL"}))
 
-(defn start!+ []
-  (p/do!
-   (p/delay 1500)
-   (open-scittle-flare!+)))
+(defn ^:async start!+
+  "Connects the Scittle Dev REPL unless it is connected. Calva would prompt
+   for another port when the WebSocket port is taken, and the flare would
+   not follow it there, so a taken port gets a warning instead."
+  []
+  (cond
+    (repl-connect/session-named? session-key) "already-connected"
+
+    (await (port-listening?+ websocket-port))
+    (do (vscode/window.showWarningMessage
+         (str "Scittle Dev REPL: another process listens on port " websocket-port
+              ". Stop it, then run the scittle_repl.cljs workspace script."))
+        "port-taken")
+
+    :else
+    (let [connected+ (vscode/commands.executeCommand
+                      "calva.connect" #js {:connectSequence connect-sequence})]
+      (when (await (wait-for-port!+ websocket-port 10000))
+        (flare/close! flare-key)
+        (await (open-scittle-flare!+)))
+      (await connected+)
+      "ok")))
 
 (defn stop!+ []
   (flare/close! flare-key))
+
+(when (= (joyride/invoked-script) joyride/*file*)
+  (start!+))
 
 (comment
   ;; Manual control

@@ -13,47 +13,36 @@ npm install
 
 ### Local Development Workflow
 
-Start the development environment:
+If you use VS Code with Joyride and Calva, open `epupp.code-workspace` and the development environment starts by itself. The Joyride workspace activation script ([.joyride/scripts/workspace_activate.cljs](../../.joyride/scripts/workspace_activate.cljs)) runs these steps in order, skipping what is already running or connected:
 
-If you are using VS Code:
+1. Starts the `Squint Watch` and `Unit Test Watch` tasks
+2. Starts the `Squint REPL` task (port 31888) and connects Calva to it, as the `squint-repl` session
+3. Starts the `Babashka REPL` task (port 31664) and connects Calva to it, as the `babashka-repl` session
+4. Connects the [Scittle Dev REPL](#scittle-dev-repl)
 
-1. **Run the default build task** (Cmd/Ctrl+Shift+B) - starts Squint watch, unit test watcher, and Scittle Dev REPL
-2. **Start Squint nREPL**: `bb squint-nrepl` (or run the "Squint nREPL" VS Code task)
-3. **Connect your editor** to the Squint nREPL (port 1337)
-   - Calva: "Connect to a running REPL" -> select "squint"
-
-**VS Code tasks** (defined in `.vscode/tasks.json`):
-- `Start Dev Environment` (default build) - runs Squint watch, test:watch, and Scittle Dev REPL in parallel
-- `Squint nREPL` - starts the Squint nREPL server on port 1337
-- `Scittle Dev REPL` - starts the browser-nrepl relay (ports 31337/31338)
+Without Joyride, run the default build task (<kbd>Cmd/Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>), `Start Dev Environment`. It does steps 1-3.
 
 **Manual alternative** (separate terminals):
 ```bash
-bb watch        # Terminal 1: Auto-compile on save
-bb test:watch   # Terminal 2: Unit test watcher
-bb squint-nrepl # Terminal 3: Squint nREPL
+bb watch              # Terminal 1: Auto-compile on save
+bb test:watch         # Terminal 2: Unit test watcher
+bb squint-nrepl       # Terminal 3: Squint nREPL, port 31888
+bb nrepl-server 31664 # Terminal 4: Babashka nREPL
 ```
+
+Then connect Calva with the `Squint REPL` and `Babashka REPL` connect sequences.
 
 The Squint REPL lets you evaluate code in a Node.js environment, useful for testing pure functions that do not need the browser execution environment. See the [epupp-squint skill](../../.github/skills/epupp-squint/SKILL.md#testing-code-in-squint-nrepl) for details.
 
 #### Scittle Dev REPL
 
-For experimenting with Scittle code (the runtime used in browser pages), the project includes a Joyride-based setup for connecting a Scittle repl, named `scittle-dev-repl`:
+For experimenting with Scittle code (the runtime used in browser pages), the project has a Joyride-based Scittle REPL, the `scittle-dev-repl` session. The Scittle runtime runs in a Joyride Flare webview, so you get a browser-like environment for testing Scittle code before it goes on real web pages.
 
-1. **Automatic setup**: The Joyride workspace activation script (`.joyride/scripts/workspace_activate.cljs`) automatically:
-   - Starts the browser-nrepl relay if not already running
-   - Opens a Calva Flare webview with Scittle + nREPL client
-   - Prompts to connect Calva
+[.joyride/scripts/scittle_repl.cljs](../../.joyride/scripts/scittle_repl.cljs) connects it, and the workspace activation script runs it for you. To connect again, for instance after closing the flare, run `Joyride: Run Workspace Script` -> `scittle_repl.cljs`.
 
-2. **Manual setup**: Run the Joyride script directly:
-   - `Joyride: Run Workspace Script` -> `scittle_repl.cljs`
-   - Or connect Calva using "Scittle Dev REPL" sequence (port 31337)
+The script connects Calva with the `Scittle Dev REPL` connect sequence. Calva then runs the WebSocket relay itself, on port 31338, and waits for a browser to connect. The script opens the flare once the relay listens, because Scittle's nREPL client connects once, when the page loads.
 
-**Ports:**
-- nREPL: 31337
-- WebSocket: 31338
-
-The Scittle REPL runs in a VS Code webview, providing a browser-like environment for testing Scittle code before deploying to actual web pages.
+NB: When another process already listens on port 31338, the script shows a warning and doesn't connect. Stop that process and run the script again.
 
 ### Documentation Maintenance
 

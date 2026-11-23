@@ -65,7 +65,6 @@
                                :connect-sequence "Babashka REPL"
                                :session-key "babashka-repl"}))
   (await (scittle-repl/start!+))
-  (await (vscode/commands.executeCommand "calva.connect" #js {:connectSequence "Scittle Dev REPL"}))
   "ok")
 
 (when (= (joyride/invoked-script) joyride/*file*)
